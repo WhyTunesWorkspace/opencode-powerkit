@@ -31,6 +31,55 @@ const FORCE = flag("force")
 const CHEAP_MODEL = value("cheap-model", "")
 const AUTO_COMMIT = !flag("no-autocommit")
 const TARGET = value("target", "auto")
+const PROVIDER = value("provider", "")
+const API_KEY = value("api-key", process.env.INFERHOLD_API_KEY || process.env.MY_API_KEY || "")
+
+// Provider presets. No secrets here: the key is read from --api-key or an
+// environment variable, and written only into the local config, never into git.
+const PRESETS = {
+  inferhold: {
+    npm: "@ai-sdk/openai-compatible",
+    name: "Inferhold",
+    baseURL: "https://api.inferhold.com/v1",
+    apiKeyEnv: "INFERHOLD_API_KEY",
+    tiers: { cheap: "deepseek-v4.1-flash-1017", strong: "deepseek-v4-pro", review: "gpt-6.2-sol", fast: "minimax-m3.1-flash" },
+    models: [
+      "deepseek-v4.1-flash-1017",
+      "deepseek-v4.1-flash",
+      "deepseek-v4-pro",
+      "minimax-m3.1-flash",
+      "glm-5.3-flash",
+      "kimi-k3",
+      "qwen3.8-max",
+      "gemini-3.8-flash",
+      "grok-4.7",
+      "gpt-5.6-sol",
+      "gpt-6.2-sol",
+      "claude-sonnet-5",
+    ],
+  },
+}
+
+const preset = PROVIDER ? PRESETS[PROVIDER] : null
+if (PROVIDER && !preset) {
+  console.error("unknown --provider " + PROVIDER + " (known: " + Object.keys(PRESETS).join(", ") + ")")
+  process.exit(1)
+}
+const MODEL_REF = preset ? PROVIDER + "/" + preset.tiers.cheap : CHEAP_MODEL
+const AGENT_TIERS = preset
+  ? {
+      deep: preset.tiers.strong,
+      fixer: preset.tiers.strong,
+      auditor: preset.tiers.strong,
+      researcher: preset.tiers.strong,
+      critic: preset.tiers.review,
+      oracle: preset.tiers.review,
+      explore: preset.tiers.fast,
+      compaction: preset.tiers.cheap,
+      title: preset.tiers.cheap,
+      summary: preset.tiers.cheap,
+    }
+  : {}
 
 const HOME = os.homedir()
 const OPENCODE_DIR = value("opencode-dir", path.join(HOME, ".config", "opencode"))
@@ -99,7 +148,7 @@ function installOpencode() {
     copyFile("AGENTS.md", OPENCODE_DIR)
   }
 
-  const autopilot = { cheapModel: CHEAP_MODEL || "", autoCommit: AUTO_COMMIT, autoFormat: true, trimSearchAgents: true }
+  const autopilot = { cheapModel: MODEL_REF || "", autoCommit: AUTO_COMMIT, autoFormat: true, trimSearchAgents: true }
   act("write autopilot.json", () => {
     const file = path.join(OPENCODE_DIR, "autopilot.json")
     backup(file)
@@ -119,10 +168,32 @@ function installOpencode() {
     const hasLocal = cfg.plugins.some((p) => (typeof p === "string" ? p : p && p.package) === "./plugins")
     if (!hasLocal) cfg.plugins.push("./plugins")
     if (!cfg.default_agent) cfg.default_agent = "omni"
+    if (preset) {
+      cfg.provider = cfg.provider || {}
+      const ex = cfg.provider[PROVIDER] || {}
+      const models = Object.assign({}, ex.models || {})
+      for (const id of preset.models) if (!models[id]) models[id] = { name: id }
+      cfg.provider[PROVIDER] = {
+        npm: ex.npm || preset.npm,
+        name: ex.name || preset.name,
+        options: Object.assign({}, ex.options || {}, {
+          baseURL: (ex.options && ex.options.baseURL) || preset.baseURL,
+          apiKey: (ex.options && ex.options.apiKey) || API_KEY || "{env:" + preset.apiKeyEnv + "}",
+        }),
+        models,
+      }
+      cfg.model = cfg.model && cfg.model.startsWith(PROVIDER + "/") ? cfg.model : MODEL_REF
+      cfg.agents = cfg.agents || {}
+      for (const id of Object.keys(AGENT_TIERS)) {
+        cfg.agents[id] = Object.assign({}, cfg.agents[id] || {}, { model: PROVIDER + "/" + AGENT_TIERS[id] })
+      }
+      log("  provider " + PROVIDER + " wired, default model " + (cfg.model || MODEL_REF))
+      if (!API_KEY) log("  set " + preset.apiKeyEnv + " in your environment before starting opencode")
+    }
     writeJson(cfgFile, cfg)
   })
 
-  if (!CHEAP_MODEL) {
+  if (!MODEL_REF) {
     log("\n  note: no --cheap-model given. Set it later in ~/.config/opencode/autopilot.json,")
     log('        e.g. { "cheapModel": "provider/cheap-model-id" }. Without it the router is off.')
   }
@@ -187,6 +258,53 @@ function mergeAgentsMd(file) {
   })
 }
 
+function dshProviderBlock() {
+  const models = preset.models.map((id) => "        - id: " + id).join("\n")
+  return [
+    "llm-pi-ai:",
+    "  providers:",
+    "    " + PROVIDER + ":",
+    "      apiKeyEnv: " + preset.apiKeyEnv,
+    "      api: openai-completions",
+    "      baseURL: " + preset.baseURL,
+    "      models:",
+    models,
+  ].join("\n")
+}
+
+function setupDshProvider() {
+  if (!preset) return
+  const file = path.join(DSH_DIR, "settings.yaml")
+  const defaultModel = ["agent-default-model:", "  provider: " + PROVIDER, "  model: " + preset.tiers.cheap].join("\n")
+  const block = dshProviderBlock()
+  if (!fs.existsSync(file)) {
+    act("write settings.yaml (" + PROVIDER + ")", () => {
+      fs.mkdirSync(DSH_DIR, { recursive: true })
+      fs.writeFileSync(file, defaultModel + "\n" + block + "\n")
+    })
+  } else if (fs.readFileSync(file, "utf8").includes("    " + PROVIDER + ":")) {
+    log("  settings.yaml already has " + PROVIDER + ", kept")
+  } else {
+    const snippet = path.join(DSH_DIR, "settings." + PROVIDER + ".snippet.yaml")
+    act("write " + path.basename(snippet) + " (merge into settings.yaml)", () => {
+      fs.writeFileSync(snippet, "# merge into settings.yaml\n" + defaultModel + "\n" + block + "\n")
+    })
+  }
+  if (API_KEY) {
+    act("write .env (" + preset.apiKeyEnv + ")", () => {
+      const env = path.join(DSH_DIR, ".env")
+      const cur = fs.existsSync(env) ? fs.readFileSync(env, "utf8") : ""
+      const line = preset.apiKeyEnv + "=" + API_KEY
+      const kept = cur.replace(new RegExp("^" + preset.apiKeyEnv + "=.*$", "m"), "").replace(/\s*$/, "")
+      fs.writeFileSync(env, (kept ? kept + "\n" : "") + line + "\n")
+    })
+  } else {
+    const envFile = path.join(DSH_DIR, ".env")
+    const have = fs.existsSync(envFile) && fs.readFileSync(envFile, "utf8").includes(preset.apiKeyEnv + "=")
+    log(have ? "  " + preset.apiKeyEnv + " already in " + envFile : "  put " + preset.apiKeyEnv + " in " + envFile + " or your environment")
+  }
+}
+
 function installDsh() {
   log("\nDeepSeek Harness -> " + DSH_DIR)
   fs.mkdirSync(DSH_DIR, { recursive: true })
@@ -208,8 +326,11 @@ function installDsh() {
     })
   }
 
-  log("\n  next: set your default model in " + path.join(DSH_DIR, "settings.yaml"))
-  log("        agent-default-model: { provider: <provider>, model: <cheap-model> }")
+  setupDshProvider()
+  if (!preset) {
+    log("\n  next: set your default model in " + path.join(DSH_DIR, "settings.yaml"))
+    log('        agent-default-model: { provider: <provider>, model: <cheap-model> }')
+  }
   log("  then: dsh web   (pick a preset for hard work, omni for everything else)")
 }
 

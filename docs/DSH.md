@@ -125,3 +125,29 @@ dsh --dump-config        # merged config
 cat ~/.dsh/AGENTS.md     # rules in place
 ls ~/.dsh/.agent-presets # presets in place
 ```
+## Inferhold on dsh
+
+`node install.js --target dsh --provider inferhold` writes `~/.dsh/settings.yaml`
+with the provider, the default model and the model list. If you already have a
+`settings.yaml`, it writes `settings.inferhold.snippet.yaml` next to it instead -
+merge those top-level keys by hand.
+
+Expected shape:
+
+```yaml
+agent-default-model:
+  provider: inferhold
+  model: deepseek-v4.1-flash-1017
+llm-pi-ai:
+  providers:
+    inferhold:
+      apiKeyEnv: INFERHOLD_API_KEY
+      api: openai-completions
+      baseURL: https://api.inferhold.com/v1
+      models:
+        - id: deepseek-v4.1-flash-1017
+        - id: deepseek-v4-pro
+```
+
+Key: put `INFERHOLD_API_KEY=sk-...` in `~/.dsh/.env` (the installer does it when
+you pass `--api-key`). Then `dsh web` and pick `omni` for normal work.

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "inferhold/deepseek-v4.1-flash-1017",
+  "default_agent": "omni",
+  "provider": {
+    "inferhold": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Inferhold",
+      "options": {
+        "baseURL": "https://api.inferhold.com/v1",
+        "apiKey": "{env:INFERHOLD_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4.1-flash-1017": {
+          "name": "deepseek-v4.1-flash-1017"
+        },
+        "deepseek-v4.1-flash": {
+          "name": "deepseek-v4.1-flash"
+        },
+        "deepseek-v4-pro": {
+          "name": "deepseek-v4-pro"
+        },
+        "minimax-m3.1-flash": {
+          "name": "minimax-m3.1-flash"
+        },
+        "glm-5.3-flash": {
+          "name": "glm-5.3-flash"
+        },
+        "kimi-k3": {
+          "name": "kimi-k3"
+        },
+        "qwen3.8-max": {
+          "name": "qwen3.8-max"
+        },
+        "gemini-3.8-flash": {
+          "name": "gemini-3.8-flash"
+        },
+        "grok-4.7": {
+          "name": "grok-4.7"
+        },
+        "gpt-5.6-sol": {
+          "name": "gpt-5.6-sol"
+        },
+        "gpt-6.2-sol": {
+          "name": "gpt-6.2-sol"
+        },
+        "claude-sonnet-5": {
+          "name": "claude-sonnet-5"
+        }
+      }
+    }
+  },
+  "plugins": [
+    "@tarquinen/opencode-dcp@latest",
+    "./plugins"
+  ],
+  "compaction": {
+    "auto": true,
+    "background": false,
+    "keep": {
+      "tokens": 20000
+    },
+    "buffer": "20%"
+  },
+  "tool_output": {
+    "max_lines": 1500,
+    "max_bytes": 48000
+  },
+  "experimental": {
+    "todo": true,
+    "subagent_depth": 4
+  },
+  "agents": {
+    "compaction": {
+      "model": "inferhold/deepseek-v4.1-flash-1017"
+    },
+    "title": {
+      "model": "inferhold/deepseek-v4.1-flash-1017"
+    },
+    "summary": {
+      "model": "inferhold/deepseek-v4.1-flash-1017"
+    },
+    "explore": {
+      "model": "inferhold/minimax-m3.1-flash",
+      "steps": 60
+    },
+    "deep": {
+      "model": "inferhold/deepseek-v4-pro"
+    },
+    "fixer": {
+      "model": "inferhold/deepseek-v4-pro"
+    },
+    "auditor": {
+      "model": "inferhold/deepseek-v4-pro"
+    },
+    "researcher": {
+      "model": "inferhold/deepseek-v4-pro"
+    },
+    "critic": {
+      "model": "inferhold/gpt-6.2-sol"
+    },
+    "oracle": {
+      "model": "inferhold/gpt-6.2-sol"
+    }
+  }
+}

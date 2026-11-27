@@ -35,6 +35,31 @@ What you get:
 Existing files are never overwritten without `--force`; everything touched is
 backed up to `.powerkit-backup/`. `--dry-run` shows the plan first.
 
+## If you use Inferhold
+
+Inferhold speaks the OpenAI-compatible API, so there is nothing to hand-wire.
+Two commands give a complete, tiered setup:
+
+```bash
+export INFERHOLD_API_KEY="sk-..."        # PowerShell: $env:INFERHOLD_API_KEY="sk-..."
+node install.js --target opencode --provider inferhold
+node install.js --target dsh --provider inferhold --api-key "$INFERHOLD_API_KEY"
+```
+
+That writes the provider block (`https://api.inferhold.com/v1`), makes
+`inferhold/deepseek-v4.1-flash-1017` the default, and assigns tiers:
+
+| role | model |
+|---|---|
+| omni, titles, summaries, compaction | `deepseek-v4.1-flash-1017` |
+| deep, fixer, auditor, researcher | `deepseek-v4-pro` |
+| critic, oracle | `gpt-6.2-sol` |
+| explore | `minimax-m3.1-flash` |
+
+Your key never enters git: it goes to `~/.config/opencode/opencode.json` or
+`~/.dsh/.env` on your machine only. Prefer hand-editing? Copy
+`config/opencode.inferhold.example.json` over your `opencode.json`.
+
 ## Install: DeepSeek Harness
 
 ```bash
