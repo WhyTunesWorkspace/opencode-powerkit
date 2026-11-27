@@ -1,0 +1,9 @@
+node_modules/
+.powerkit-backup/
+.DS_Store
+*.log
+.env
+.env.*
+*.pem
+*.key
+.service.json
